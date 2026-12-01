@@ -34,7 +34,7 @@ jobs:
         - python: '3.14'
           tox_env: 'py314-dj61-drf318'
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     name: Python ${{ matrix.python }} with packages ${{ matrix.tox_env }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
