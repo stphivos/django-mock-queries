@@ -1149,6 +1149,43 @@ class TestQuery(TestCase):
         assert results_with_fields[1]['foo'] == 2
         assert results_with_fields[1]['bar'] == 4
 
+    def test_query_values_preserves_json_fields(self):
+        payloads = [['blue', {'sizes': [1, 2]}], [], {'colors': ['red']}]
+        qs = MockSet(*(MockModel(data=data) for data in payloads))
+
+        assert list(qs.values('data')) == [{'data': data} for data in payloads]
+        assert list(qs.values_list('data', flat=True)) == payloads
+
+    def test_query_values_expands_related_rows_but_preserves_their_json_fields(self):
+        children = MockSet(MockModel(data=[1, 2]), MockModel(data=[3]))
+        qs = MockSet(MockModel(name='parent', children=children))
+
+        assert list(qs.values('name', 'children__data')) == [
+            {'name': 'parent', 'children__data': [1, 2]},
+            {'name': 'parent', 'children__data': [3]},
+        ]
+
+    def test_query_values_expands_lists_of_models(self):
+        children = [MockModel(id=1), MockModel(id=2)]
+        qs = MockSet(MockModel(children=children))
+
+        assert list(qs.values_list('children', flat=True)) == children
+        assert list(qs.values_list('children__id', flat=True)) == [1, 2]
+
+    def test_query_values_expands_annotated_relations(self):
+        children = MockSet(MockModel(id=1, data=[1, 2]), MockModel(id=2, data=[3]))
+        qs = MockSet(MockModel(children=children)).annotate(
+            child_id=models.F('children__id'), child_data=models.F('children__data')
+        )
+
+        assert list(qs.values_list('child_id', 'child_data')) == [(1, [1, 2]), (2, [3])]
+
+    def test_query_values_distinguishes_empty_relations_from_empty_json_arrays(self):
+        children = MockSet(MockModel(details=MockSet()), MockModel(details=MockSet(MockModel(data=[]))))
+        qs = MockSet(MockModel(children=children))
+
+        assert list(qs.values_list('children__details__data', flat=True)) == [None, []]
+
     def test_query_values_of_nested_field(self):
         with mocked_relations(Manufacturer, Car):
             make = Manufacturer(name='vw')

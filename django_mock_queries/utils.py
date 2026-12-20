@@ -95,11 +95,15 @@ def validate_field(field_name, model_fields, for_update=False):
         raise FieldError(message)
 
 
+class RelatedValues(list):
+    """Values collected across related rows, distinct from a list stored in a field."""
+
+
 def get_field_value(obj, field_name, default=None):
     if type(obj) is dict:
         return obj.get(field_name, default)
     elif is_list_like_iter(obj):
-        return [get_attribute(x, field_name, default)[0] for x in obj]
+        return RelatedValues(get_attribute(x, field_name, default)[0] for x in obj)
     elif is_like_date_or_datetime(obj):
         return obj
     else:
