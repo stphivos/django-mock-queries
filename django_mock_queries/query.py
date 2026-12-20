@@ -7,7 +7,7 @@ from .constants import *
 from .exceptions import *
 from .utils import (
     matches, get_attribute, validate_mock_set, is_list_like_iter, flatten_list, truncate,
-    hash_dict, filter_results, get_nested_attr
+    hash_dict, filter_results, get_nested_attr, RelatedValues
 )
 
 
@@ -336,6 +336,17 @@ class MockSet(MagicMock, metaclass=MockSetMeta):
                 self.fire(obj, self.EVENT_UPDATED, self.EVENT_SAVED)
             return obj, False
 
+    def _field_values(self, value):
+        if isinstance(value, RelatedValues):
+            return [v for obj in value for v in self._field_values(obj)] or [None]
+
+        # A list stored in a JSON field is one value, but lists of models represent related rows.
+        if isinstance(value, list) and not any(isinstance(obj, Mock) or hasattr(obj, '_meta') for obj in value):
+            return [value]
+        if is_list_like_iter(value) and not isinstance(value, dict):
+            return flatten_list(value) or [None]
+        return [value]
+
     def _item_values(self, item, fields):
         field_buckets = {}
         result_count = 1
@@ -346,19 +357,12 @@ class MockSet(MagicMock, metaclass=MockSetMeta):
             field_names = list(fields)
 
         for field in sorted(field_names, key=lambda k: k.count('__')):
-            value = get_attribute(item, field)[0]
+            field_buckets[field] = self._field_values(get_attribute(item, field)[0])
+            result_count = max(result_count, len(field_buckets[field]))
 
-            if is_list_like_iter(value):
-                value = flatten_list(value)
-                result_count = max(result_count, len(value))
-
-                for _bucket, data in field_buckets.items():
-                    while len(data) < result_count:
-                        data.append(data[-1])
-
-                field_buckets[field] = value
-            else:
-                field_buckets[field] = [value]
+        for data in field_buckets.values():
+            while len(data) < result_count:
+                data.append(data[-1])
 
         item_values = []
         for i in range(result_count):
